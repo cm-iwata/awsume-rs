@@ -1,0 +1,161 @@
+use async_trait::async_trait;
+use aws_config::BehaviorVersion;
+use aws_credential_types::Credentials;
+use aws_credential_types::provider::SharedCredentialsProvider;
+use aws_sdk_sts::config::Region;
+use chrono::{DateTime, Utc};
+
+use crate::error::AwsumeError;
+
+#[derive(Debug, Clone)]
+pub struct SourceCreds {
+    pub access_key_id: String,
+    pub secret_access_key: String,
+    pub session_token: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AssumeRoleReq {
+    pub source: SourceCreds,
+    pub role_arn: String,
+    pub session_name: String,
+    pub external_id: Option<String>,
+    pub duration_seconds: Option<i32>,
+    pub mfa_serial: Option<String>,
+    pub mfa_token: Option<String>,
+    pub region: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct GetSessionTokenReq {
+    pub source: SourceCreds,
+    pub mfa_serial: String,
+    pub mfa_token: String,
+    pub duration_seconds: Option<i32>,
+    pub region: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct StsCredentials {
+    pub access_key_id: String,
+    pub secret_access_key: String,
+    pub session_token: Option<String>,
+    pub region: Option<String>,
+    pub expiration: Option<DateTime<Utc>>,
+}
+
+#[async_trait]
+pub trait StsClient: Send + Sync {
+    async fn assume_role(&self, req: AssumeRoleReq) -> Result<StsCredentials, AwsumeError>;
+    async fn get_session_token(
+        &self,
+        req: GetSessionTokenReq,
+    ) -> Result<StsCredentials, AwsumeError>;
+}
+
+pub struct AwsSdkSts;
+
+impl AwsSdkSts {
+    pub fn new() -> Self {
+        Self
+    }
+
+    async fn build_client(
+        &self,
+        source: &SourceCreds,
+        region: Option<&str>,
+    ) -> aws_sdk_sts::Client {
+        let creds = Credentials::new(
+            source.access_key_id.clone(),
+            source.secret_access_key.clone(),
+            source.session_token.clone(),
+            None,
+            "awsume-rs",
+        );
+        let mut builder = aws_config::defaults(BehaviorVersion::latest())
+            .credentials_provider(SharedCredentialsProvider::new(creds));
+        if let Some(r) = region {
+            builder = builder.region(Region::new(r.to_string()));
+        }
+        let config = builder.load().await;
+        aws_sdk_sts::Client::new(&config)
+    }
+}
+
+impl Default for AwsSdkSts {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[async_trait]
+impl StsClient for AwsSdkSts {
+    async fn assume_role(&self, req: AssumeRoleReq) -> Result<StsCredentials, AwsumeError> {
+        let client = self.build_client(&req.source, req.region.as_deref()).await;
+        let mut builder = client
+            .assume_role()
+            .role_arn(&req.role_arn)
+            .role_session_name(pad_session_name(&req.session_name));
+        builder = builder.set_external_id(req.external_id.clone());
+        builder = builder.set_duration_seconds(req.duration_seconds);
+        if let Some(serial) = req.mfa_serial.clone() {
+            builder = builder.serial_number(serial);
+        }
+        if let Some(token) = req.mfa_token.clone() {
+            builder = builder.token_code(token);
+        }
+        let response = builder
+            .send()
+            .await
+            .map_err(|e| AwsumeError::Sts(format_sdk_error(&e)))?;
+        let creds = response
+            .credentials()
+            .ok_or_else(|| AwsumeError::Sts("AssumeRole returned no credentials".into()))?;
+        Ok(convert_credentials(creds, req.region))
+    }
+
+    async fn get_session_token(
+        &self,
+        req: GetSessionTokenReq,
+    ) -> Result<StsCredentials, AwsumeError> {
+        let client = self.build_client(&req.source, req.region.as_deref()).await;
+        let response = client
+            .get_session_token()
+            .serial_number(req.mfa_serial.clone())
+            .token_code(req.mfa_token.clone())
+            .set_duration_seconds(req.duration_seconds)
+            .send()
+            .await
+            .map_err(|e| AwsumeError::Sts(format_sdk_error(&e)))?;
+        let creds = response
+            .credentials()
+            .ok_or_else(|| AwsumeError::Sts("GetSessionToken returned no credentials".into()))?;
+        Ok(convert_credentials(creds, req.region))
+    }
+}
+
+fn convert_credentials(
+    creds: &aws_sdk_sts::types::Credentials,
+    region: Option<String>,
+) -> StsCredentials {
+    let expiration = DateTime::<Utc>::from_timestamp(creds.expiration().secs(), 0);
+    StsCredentials {
+        access_key_id: creds.access_key_id().to_string(),
+        secret_access_key: creds.secret_access_key().to_string(),
+        session_token: Some(creds.session_token().to_string()),
+        region,
+        expiration,
+    }
+}
+
+fn pad_session_name(name: &str) -> String {
+    if name.len() < 2 {
+        format!("_{}_", name)
+    } else {
+        name.to_string()
+    }
+}
+
+fn format_sdk_error<E: std::fmt::Display>(e: &E) -> String {
+    e.to_string()
+}

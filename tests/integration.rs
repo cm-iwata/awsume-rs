@@ -1,0 +1,79 @@
+use assert_cmd::Command;
+use predicates::prelude::*;
+use std::io::Write;
+use tempfile::NamedTempFile;
+
+fn write_file(content: &str) -> NamedTempFile {
+    let mut f = NamedTempFile::new().expect("tempfile");
+    f.write_all(content.as_bytes()).expect("write");
+    f
+}
+
+fn awsume_cmd() -> Command {
+    let mut cmd = Command::cargo_bin("awsume-rs").expect("binary built");
+    cmd.env_remove("AWS_PROFILE")
+        .env_remove("AWS_DEFAULT_PROFILE")
+        .env_remove("AWS_ACCESS_KEY_ID")
+        .env_remove("AWS_SECRET_ACCESS_KEY")
+        .env_remove("AWS_SESSION_TOKEN")
+        .env_remove("AWS_REGION")
+        .env_remove("AWS_DEFAULT_REGION");
+    cmd
+}
+
+#[test]
+fn unset_outputs_unset_marker() {
+    awsume_cmd()
+        .arg("--unset")
+        .assert()
+        .success()
+        .stdout(predicate::eq("Unset []\n"));
+}
+
+#[test]
+fn complete_lists_profile_names() {
+    let credentials = write_file("[default]\naws_access_key_id = AKIA\naws_secret_access_key = SK\n");
+    let config = write_file("[profile foo]\nregion = us-west-2\n[profile bar]\nregion = us-east-1\n");
+
+    awsume_cmd()
+        .env("AWS_SHARED_CREDENTIALS_FILE", credentials.path())
+        .env("AWS_CONFIG_FILE", config.path())
+        .arg("--complete")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("default"))
+        .stdout(predicate::str::contains("foo"))
+        .stdout(predicate::str::contains("bar"));
+}
+
+#[test]
+fn static_profile_emits_awsume_line() {
+    let credentials = write_file(
+        "[default]\naws_access_key_id = AKIASTATIC\naws_secret_access_key = SECRETKEY\n",
+    );
+    let config = write_file("[profile default]\nregion = ap-northeast-1\n");
+
+    awsume_cmd()
+        .env("AWS_SHARED_CREDENTIALS_FILE", credentials.path())
+        .env("AWS_CONFIG_FILE", config.path())
+        .arg("default")
+        .assert()
+        .success()
+        .stdout(predicate::eq(
+            "Awsume AKIASTATIC SECRETKEY None ap-northeast-1 default None None\n",
+        ));
+}
+
+#[test]
+fn missing_profile_errors() {
+    let credentials = write_file("[default]\naws_access_key_id = AK\naws_secret_access_key = SK\n");
+    let config = write_file("");
+
+    awsume_cmd()
+        .env("AWS_SHARED_CREDENTIALS_FILE", credentials.path())
+        .env("AWS_CONFIG_FILE", config.path())
+        .arg("nope")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("not found"));
+}
