@@ -17,7 +17,11 @@ fn awsume_cmd() -> Command {
         .env_remove("AWS_SECRET_ACCESS_KEY")
         .env_remove("AWS_SESSION_TOKEN")
         .env_remove("AWS_REGION")
-        .env_remove("AWS_DEFAULT_REGION");
+        .env_remove("AWS_DEFAULT_REGION")
+        .env_remove("ALL_PROXY")
+        .env_remove("all_proxy")
+        .env_remove("HTTPS_PROXY")
+        .env_remove("https_proxy");
     cmd
 }
 
@@ -76,4 +80,27 @@ fn missing_profile_errors() {
         .assert()
         .failure()
         .stderr(predicate::str::contains("not found"));
+}
+
+#[test]
+fn help_lists_proxy_flag() {
+    awsume_cmd()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("--proxy <URL>"));
+}
+
+#[test]
+fn unsupported_proxy_scheme_errors() {
+    let credentials = write_file("[default]\naws_access_key_id = AK\naws_secret_access_key = SK\n");
+    let config = write_file("");
+
+    awsume_cmd()
+        .env("AWS_SHARED_CREDENTIALS_FILE", credentials.path())
+        .env("AWS_CONFIG_FILE", config.path())
+        .args(["--proxy", "ftp://proxy:21", "default"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("unsupported proxy scheme"));
 }

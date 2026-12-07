@@ -7,6 +7,7 @@ mod error;
 mod mfa;
 mod output;
 mod profile;
+mod proxy;
 mod resolve;
 
 use anyhow::Result;
@@ -43,7 +44,10 @@ async fn run() -> Result<i32> {
 
     let target = args.profile.as_deref().unwrap_or("default").to_string();
     let profiles = config::load_all()?;
-    let sts = AwsSdkSts::new();
+    let sts = match proxy::resolve(args.proxy.as_deref())? {
+        Some(p) => AwsSdkSts::with_http_client(proxy::http_client(&p)?),
+        None => AwsSdkSts::new(),
+    };
     let mfa_prompt = TtyPrompt;
 
     let creds = resolve::run(&target, &profiles, &sts, &mfa_prompt).await?;

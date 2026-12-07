@@ -3,6 +3,7 @@ use aws_config::BehaviorVersion;
 use aws_credential_types::Credentials;
 use aws_credential_types::provider::SharedCredentialsProvider;
 use aws_sdk_sts::config::Region;
+use aws_smithy_runtime_api::client::http::SharedHttpClient;
 use chrono::{DateTime, Utc};
 
 use crate::error::AwsumeError;
@@ -53,11 +54,20 @@ pub trait StsClient: Send + Sync {
     ) -> Result<StsCredentials, AwsumeError>;
 }
 
-pub struct AwsSdkSts;
+pub struct AwsSdkSts {
+    http_client: Option<SharedHttpClient>,
+}
 
 impl AwsSdkSts {
     pub fn new() -> Self {
-        Self
+        Self { http_client: None }
+    }
+
+    /// Use a custom HTTP client (e.g. one routed through a proxy) for STS calls.
+    pub fn with_http_client(http_client: SharedHttpClient) -> Self {
+        Self {
+            http_client: Some(http_client),
+        }
     }
 
     async fn build_client(
@@ -76,6 +86,9 @@ impl AwsSdkSts {
             .credentials_provider(SharedCredentialsProvider::new(creds));
         if let Some(r) = region {
             builder = builder.region(Region::new(r.to_string()));
+        }
+        if let Some(client) = &self.http_client {
+            builder = builder.http_client(client.clone());
         }
         let config = builder.load().await;
         aws_sdk_sts::Client::new(&config)

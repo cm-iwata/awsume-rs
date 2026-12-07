@@ -20,6 +20,9 @@ pub enum AwsumeError {
     #[error("AWS STS error: {0}")]
     Sts(String),
 
+    #[error("proxy configuration error: {0}")]
+    Proxy(String),
+
     #[error(transparent)]
     Io(#[from] std::io::Error),
 
