@@ -7,6 +7,8 @@ use crate::error::AwsumeError;
 use crate::mfa::MfaPrompt;
 use crate::profile::{self, ProfileKind};
 
+const READ_ONLY_POLICY_ARN: &str = "arn:aws:iam::aws:policy/ReadOnlyAccess";
+
 #[derive(Debug, Clone)]
 pub struct ResolvedCredentials {
     pub access_key_id: String,
@@ -37,8 +39,17 @@ pub async fn run(
     profiles: &ProfileMap,
     sts: &dyn StsClient,
     mfa: &dyn MfaPrompt,
+    read_only: bool,
 ) -> Result<ResolvedCredentials, AwsumeError> {
     let chain = profile::get_role_chain(profiles, target)?;
+    // Without an AssumeRole call there is nothing to attach the policy to; fail
+    // rather than silently handing out unrestricted credentials.
+    if read_only && profile::classify(&profiles[target]) != ProfileKind::AssumeRole {
+        return Err(AwsumeError::InvalidProfile {
+            name: target.to_string(),
+            reason: "--read-only requires a profile with role_arn".into(),
+        });
+    }
     let region = profile::get_region(profiles, target);
     let mut current: Option<ResolvedCredentials> = None;
 
@@ -51,12 +62,20 @@ pub async fn run(
                 resolve_static_with_mfa(p, name, target, region.clone(), sts, mfa).await?
             }
             ProfileKind::AssumeRole => {
+                // Only the final hop is restricted: ReadOnlyAccess does not allow
+                // sts:AssumeRole, so intermediate roles could not continue the chain.
+                let policy_arns = if read_only && name == target {
+                    vec![READ_ONLY_POLICY_ARN.to_string()]
+                } else {
+                    Vec::new()
+                };
                 resolve_assume_role(
                     p,
                     name,
                     target,
                     region.clone(),
                     current.as_ref(),
+                    policy_arns,
                     sts,
                     mfa,
                 )
@@ -155,6 +174,7 @@ async fn resolve_assume_role(
     target: &str,
     region: Option<String>,
     previous: Option<&ResolvedCredentials>,
+    policy_arns: Vec<String>,
     sts: &dyn StsClient,
     mfa: &dyn MfaPrompt,
 ) -> Result<ResolvedCredentials, AwsumeError> {
@@ -195,6 +215,7 @@ async fn resolve_assume_role(
         duration_seconds: profile::get_duration_seconds(profile),
         mfa_serial,
         mfa_token,
+        policy_arns,
         region: effective_region,
     };
     let sts_creds = sts.assume_role(req).await?;
@@ -258,4 +279,87 @@ async fn resolve_credential_process(
         aws_profile: None,
         expiration: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::parse_ini_str;
+    use async_trait::async_trait;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct FakeSts {
+        /// (role_arn, policy_arns) of each AssumeRole call, in order.
+        calls: Mutex<Vec<(String, Vec<String>)>>,
+    }
+
+    #[async_trait]
+    impl StsClient for FakeSts {
+        async fn assume_role(&self, req: AssumeRoleReq) -> Result<StsCredentials, AwsumeError> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push((req.role_arn, req.policy_arns));
+            Ok(StsCredentials {
+                access_key_id: "AK".into(),
+                secret_access_key: "SK".into(),
+                session_token: Some("ST".into()),
+                region: req.region,
+                expiration: None,
+            })
+        }
+
+        async fn get_session_token(
+            &self,
+            _req: GetSessionTokenReq,
+        ) -> Result<StsCredentials, AwsumeError> {
+            unreachable!("no MFA profiles in these tests")
+        }
+    }
+
+    struct NoMfa;
+
+    impl MfaPrompt for NoMfa {
+        fn prompt(&self, _mfa_serial: &str) -> Result<String, AwsumeError> {
+            unreachable!("no MFA profiles in these tests")
+        }
+    }
+
+    fn chain_profiles() -> ProfileMap {
+        parse_ini_str(
+            "[base]\naws_access_key_id = AK\naws_secret_access_key = SK\n\
+             [mid]\nrole_arn = arn:mid\nsource_profile = base\n\
+             [top]\nrole_arn = arn:top\nsource_profile = mid\n",
+            false,
+        )
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn read_only_restricts_only_the_final_role() {
+        let sts = FakeSts::default();
+        run("top", &chain_profiles(), &sts, &NoMfa, true)
+            .await
+            .unwrap();
+        assert_eq!(
+            *sts.calls.lock().unwrap(),
+            vec![
+                ("arn:mid".to_string(), vec![]),
+                (
+                    "arn:top".to_string(),
+                    vec!["arn:aws:iam::aws:policy/ReadOnlyAccess".to_string()]
+                ),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn no_policy_without_read_only() {
+        let sts = FakeSts::default();
+        run("top", &chain_profiles(), &sts, &NoMfa, false)
+            .await
+            .unwrap();
+        assert!(sts.calls.lock().unwrap().iter().all(|(_, p)| p.is_empty()));
+    }
 }

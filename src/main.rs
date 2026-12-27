@@ -50,7 +50,7 @@ async fn run() -> Result<i32> {
     };
     let mfa_prompt = TtyPrompt;
 
-    let creds = resolve::run(&target, &profiles, &sts, &mfa_prompt).await?;
+    let creds = resolve::run(&target, &profiles, &sts, &mfa_prompt, args.read_only).await?;
     output::print_awsume(&creds);
     Ok(0)
 }

@@ -19,6 +19,11 @@ pub struct AwsumeArgs {
     #[arg(long = "proxy", value_name = "URL")]
     pub proxy: Option<String>,
 
+    /// Restrict the assumed role to read-only access by passing the AWS managed
+    /// ReadOnlyAccess policy as a session policy. Requires a role profile.
+    #[arg(long = "read-only")]
+    pub read_only: bool,
+
     /// Internal: emit profile names for shell completion
     #[arg(long = "complete", hide = true)]
     pub complete: bool,

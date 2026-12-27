@@ -104,3 +104,18 @@ fn unsupported_proxy_scheme_errors() {
         .failure()
         .stderr(predicate::str::contains("unsupported proxy scheme"));
 }
+
+#[test]
+fn read_only_rejects_profile_without_role() {
+    let credentials = write_file("[default]\naws_access_key_id = AK\naws_secret_access_key = SK\n");
+    let config = write_file("");
+
+    awsume_cmd()
+        .env("AWS_SHARED_CREDENTIALS_FILE", credentials.path())
+        .env("AWS_CONFIG_FILE", config.path())
+        .args(["--read-only", "default"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("--read-only requires"));
+}

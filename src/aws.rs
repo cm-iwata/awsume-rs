@@ -3,6 +3,7 @@ use aws_config::BehaviorVersion;
 use aws_credential_types::Credentials;
 use aws_credential_types::provider::SharedCredentialsProvider;
 use aws_sdk_sts::config::Region;
+use aws_sdk_sts::types::PolicyDescriptorType;
 use aws_smithy_runtime_api::client::http::SharedHttpClient;
 use chrono::{DateTime, Utc};
 
@@ -24,6 +25,8 @@ pub struct AssumeRoleReq {
     pub duration_seconds: Option<i32>,
     pub mfa_serial: Option<String>,
     pub mfa_token: Option<String>,
+    /// Managed policy ARNs passed as session policies (`PolicyArns`).
+    pub policy_arns: Vec<String>,
     pub region: Option<String>,
 }
 
@@ -116,6 +119,9 @@ impl StsClient for AwsSdkSts {
         }
         if let Some(token) = req.mfa_token.clone() {
             builder = builder.token_code(token);
+        }
+        for arn in &req.policy_arns {
+            builder = builder.policy_arns(PolicyDescriptorType::builder().arn(arn).build());
         }
         let response = builder
             .send()
