@@ -77,6 +77,9 @@ fn run<R: BufRead, W: Write>(mut prompt: Prompt<R, W>) -> Result<()> {
 
     println!("\nDone. Reload your profile:");
     println!("  source {}", display_path(&profile.path, &home));
+    if let Some(note) = shell.completion_note() {
+        println!("\n{note}");
+    }
     Ok(())
 }
 

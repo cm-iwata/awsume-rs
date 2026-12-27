@@ -108,7 +108,8 @@ fn sets_up_zsh() {
     let env = Env::new();
     env.configure_with(&format!("zsh\n{}\ny\n", env.path("bin").display()))
         .success()
-        .stdout(predicate::str::contains("source ~/.zshrc"));
+        .stdout(predicate::str::contains("source ~/.zshrc"))
+        .stdout(predicate::str::contains("autoload -Uz compinit"));
 
     let script = env.path("bin/awsume.zsh");
     assert_eq!(read(&script), ZSH_SCRIPT);

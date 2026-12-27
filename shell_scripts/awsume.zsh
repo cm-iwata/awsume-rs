@@ -15,20 +15,33 @@ if [[ "$ZSH_EVAL_CONTEXT" == toplevel ]]; then
   exit 1
 fi
 
-# Tab-completion (idempotent across re-sourcings). `compdef` exists only after
-# `compinit` has run, so this must be sourced after it.
+# Tab-completion (idempotent across re-sourcings)
 _awsume_rs_complete() {
   local expl
   local -a profiles
   profiles=(${(f)"$(command awsume-rs --complete 2>/dev/null)"})
   _wanted profiles expl 'AWS profile' compadd -a profiles
 }
-if (( ${+functions[compdef]} )); then
+_awsume_rs_register_completion() {
+  (( ${+functions[compdef]} )) || return 0
   # Zsh expands the alias before completing, which leaves `source` to complete
   # the arguments of awsume.zsh. The name awsume-rs itself is only seen when
   # the COMPLETE_ALIASES option is set. The closing quote stays in the name
   # when the alias has to quote the path.
   compdef _awsume_rs_complete awsume-rs awsume.zsh "awsume.zsh'"
+}
+if (( ${+functions[compdef]} )); then
+  _awsume_rs_register_completion
+elif (( $# == 0 )); then
+  # `compdef` exists only after `compinit` has run, which may happen later in
+  # .zshrc. Try once more just before the first prompt.
+  _awsume_rs_precmd() {
+    add-zsh-hook -d precmd _awsume_rs_precmd
+    unfunction _awsume_rs_precmd
+    _awsume_rs_register_completion
+  }
+  autoload -Uz add-zsh-hook
+  add-zsh-hook precmd _awsume_rs_precmd
 fi
 
 # Setup-only invocation: sourced with no arguments (e.g. from .zshrc).

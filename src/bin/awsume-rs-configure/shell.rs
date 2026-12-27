@@ -67,6 +67,20 @@ impl Shell {
         }
     }
 
+    /// What the user may have to do themselves for tab-completion to work.
+    pub fn completion_note(self) -> Option<&'static str> {
+        match self {
+            Shell::Bash => None,
+            // Not run by the script: a second `compinit` slows down startup.
+            Shell::Zsh => Some(
+                "Tab-completion needs zsh's completion system. If it does not work, add this\n\
+                 to your .zshrc:\n  \
+                 autoload -Uz compinit\n  \
+                 compinit",
+            ),
+        }
+    }
+
     /// The marked block that loads the script installed at `script_path`.
     pub fn profile_block(self, script_path: &Path) -> Result<String> {
         let path = script_path
