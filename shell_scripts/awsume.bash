@@ -1,9 +1,10 @@
 # This script must be sourced — not executed directly — so that the AWS
 # environment variables it sets persist in the current shell.
 #
-# Recommended setup (in ~/.bash_profile or ~/.bashrc):
-#   source /Users/iwata.tomoya/Documents/Project/awsume-rs/shell_scripts/awsume.bash
-#   alias awsume-rs="source /Users/iwata.tomoya/Documents/Project/awsume-rs/shell_scripts/awsume.bash"
+# Run `awsume-rs-configure` to install this script and add the following to
+# ~/.bash_profile:
+#   source /usr/local/bin/awsume.bash
+#   alias awsume-rs='source /usr/local/bin/awsume.bash'
 #
 # The bare `source` line registers tab-completion at shell startup; the alias
 # re-sources the script on every invocation so that args ($@) are forwarded
