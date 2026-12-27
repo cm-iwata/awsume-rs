@@ -4,14 +4,6 @@ version = "0.1.0"
 edition = "2024"
 default-run = "awsume-rs"
 
-[[bin]]
-name = "awsume-rs"
-path = "src/main.rs"
-
-[[bin]]
-name = "awsume-rs-configure"
-path = "src/configure/main.rs"
-
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 thiserror = "1"

@@ -33,7 +33,7 @@ impl Shell {
 
     pub fn script(self) -> &'static str {
         match self {
-            Shell::Bash => include_str!("../../shell_scripts/awsume.bash"),
+            Shell::Bash => include_str!("../../../shell_scripts/awsume.bash"),
         }
     }
 
