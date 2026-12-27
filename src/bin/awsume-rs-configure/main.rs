@@ -1,3 +1,4 @@
+mod binary;
 mod install;
 mod profile;
 mod prompt;
@@ -36,6 +37,7 @@ fn main() {
 }
 
 fn run<R: BufRead, W: Write>(mut prompt: Prompt<R, W>) -> Result<()> {
+    binary::ensure_in_path()?;
     let home = dirs::home_dir().context("cannot determine the home directory")?;
 
     let shell = prompt.ask("Shell", default_shell().name(), parse_shell)?;

@@ -20,7 +20,11 @@ impl Env {
         for dir in ["home", "bin", "fake"] {
             fs::create_dir(root.path().join(dir)).expect("create dir");
         }
-        Self { root }
+        let env = Self { root };
+        let binary = env.path("fake/awsume-rs");
+        fs::write(&binary, "#!/bin/sh\n").expect("write awsume-rs");
+        set_mode(&binary, 0o755);
+        env
     }
 
     fn path(&self, relative: &str) -> PathBuf {
@@ -101,6 +105,23 @@ fn installs_script_and_updates_profile() {
              alias awsume-rs='source {script}'\n# <<< awsume-rs <<<\n"
         )
     );
+}
+
+#[test]
+fn fails_when_awsume_rs_is_not_in_path() {
+    let env = Env::new();
+    fs::remove_file(env.path("fake/awsume-rs")).unwrap();
+    env.command()
+        .env("PATH", env.path("fake"))
+        .write_stdin(format!("bash\n{}\ny\n", env.path("bin").display()))
+        .assert()
+        .failure()
+        .stdout("")
+        .stderr(predicate::str::contains("awsume-rs was not found in PATH"))
+        .stderr(predicate::str::contains("in a directory that is in PATH"))
+        .stderr(predicate::str::contains("export PATH="));
+    assert!(!env.script().exists());
+    assert!(!env.profile().exists());
 }
 
 #[test]
