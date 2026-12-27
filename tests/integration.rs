@@ -154,3 +154,36 @@ fn unset_with_show_commands_emits_unset_commands() {
         .stdout(predicate::str::starts_with("Unset []\nunset AWS_ACCESS_KEY_ID\n"))
         .stdout(predicate::str::ends_with("unset AWSUME_COMMAND\n"));
 }
+
+#[test]
+fn list_profiles_prints_table() {
+    let credentials = write_file("[default]\naws_access_key_id = AK\naws_secret_access_key = SK\n");
+    let config = write_file(
+        "[profile admin]\nrole_arn = arn:aws:iam::123456789012:role/Admin\n\
+         source_profile = default\nregion = ap-northeast-1\n",
+    );
+
+    for args in [&["-l"][..], &["--list-profiles"], &["-l", "list"]] {
+        awsume_cmd()
+            .env("AWS_SHARED_CREDENTIALS_FILE", credentials.path())
+            .env("AWS_CONFIG_FILE", config.path())
+            .args(args)
+            .assert()
+            .success()
+            .stdout(predicate::str::starts_with("Listing...\n\n==="))
+            .stdout(predicate::str::ends_with(
+                "\nPROFILE  TYPE  SOURCE   MFA?  REGION          PARTITION  ACCOUNT\n\
+                 admin    Role  default  No    ap-northeast-1  aws        123456789012\n\
+                 default  User  None     No    None            ?          Unavailable\n",
+            ));
+    }
+}
+
+#[test]
+fn list_profiles_rejects_unknown_mode() {
+    awsume_cmd()
+        .args(["-l", "foo"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::is_empty());
+}

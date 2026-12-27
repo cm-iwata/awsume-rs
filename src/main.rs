@@ -4,6 +4,7 @@ mod completion;
 mod config;
 mod credential_process;
 mod error;
+mod list;
 mod mfa;
 mod output;
 mod profile;
@@ -13,8 +14,8 @@ mod resolve;
 use anyhow::Result;
 use clap::Parser;
 
-use crate::aws::AwsSdkSts;
-use crate::cli::AwsumeArgs;
+use crate::aws::{AwsSdkSts, StsClient};
+use crate::cli::{AwsumeArgs, ListMode};
 use crate::mfa::TtyPrompt;
 
 #[tokio::main(flavor = "current_thread")]
@@ -45,12 +46,19 @@ async fn run() -> Result<i32> {
         return Ok(0);
     }
 
+    if let Some(mode) = args.list_profiles {
+        let profiles = config::load_all()?;
+        let sts = match mode {
+            ListMode::List => None,
+            ListMode::More => Some(build_sts(args.proxy.as_deref())?),
+        };
+        list::print_profiles(&profiles, sts.as_ref().map(|s| s as &dyn StsClient)).await;
+        return Ok(0);
+    }
+
     let target = args.profile.as_deref().unwrap_or("default").to_string();
     let profiles = config::load_all()?;
-    let sts = match proxy::resolve(args.proxy.as_deref())? {
-        Some(p) => AwsSdkSts::with_http_client(proxy::http_client(&p)?),
-        None => AwsSdkSts::new(),
-    };
+    let sts = build_sts(args.proxy.as_deref())?;
     let mfa_prompt = TtyPrompt;
 
     let creds = resolve::run(&target, &profiles, &sts, &mfa_prompt, args.read_only).await?;
@@ -59,4 +67,11 @@ async fn run() -> Result<i32> {
         output::print_export_commands(&creds);
     }
     Ok(0)
+}
+
+fn build_sts(proxy: Option<&str>) -> Result<AwsSdkSts> {
+    Ok(match proxy::resolve(proxy)? {
+        Some(p) => AwsSdkSts::with_http_client(proxy::http_client(&p)?),
+        None => AwsSdkSts::new(),
+    })
 }

@@ -1,4 +1,12 @@
-use clap::Parser;
+use clap::{Parser, ValueEnum};
+
+#[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListMode {
+    /// Only show what is in the config files
+    List,
+    /// Also look up missing account IDs via STS (slow)
+    More,
+}
 
 #[derive(Parser, Debug)]
 #[command(
@@ -17,6 +25,17 @@ pub struct AwsumeArgs {
     /// Unset AWS environment variables
     #[arg(short = 'u', long = "unset")]
     pub unset: bool,
+
+    /// List profiles; "more" also looks up missing account IDs via STS (slow)
+    #[arg(
+        short = 'l',
+        long = "list-profiles",
+        value_name = "more",
+        num_args = 0..=1,
+        default_missing_value = "list",
+        hide_possible_values = true
+    )]
+    pub list_profiles: Option<ListMode>,
 
     /// Proxy URL for STS calls (socks://, socks5://, socks5h://, http://, https://).
     /// Falls back to ALL_PROXY / HTTPS_PROXY when omitted.

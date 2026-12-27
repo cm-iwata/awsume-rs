@@ -56,6 +56,9 @@ elif [ "$AWSUME_FLAG" = "Awsume" ]; then
     export AWS_DEFAULT_PROFILE="$AWSUME_6"
   fi
   [ "$AWSUME_7" != "None" ] && export AWSUME_EXPIRATION="$AWSUME_7"
+elif [ "$AWSUME_FLAG" = "Listing..." ]; then
+  # Goes to stdout so that the list can be piped.
+  printf '%s\n' "$AWSUME_OUTPUT"
 else
   echo "$AWSUME_OUTPUT" >&2
 fi

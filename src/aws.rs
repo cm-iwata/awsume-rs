@@ -41,6 +41,12 @@ pub struct GetSessionTokenReq {
 }
 
 #[derive(Debug, Clone)]
+pub struct GetCallerIdentityReq {
+    pub source: SourceCreds,
+    pub region: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct StsCredentials {
     pub access_key_id: String,
     pub secret_access_key: String,
@@ -56,6 +62,8 @@ pub trait StsClient: Send + Sync {
         &self,
         req: GetSessionTokenReq,
     ) -> Result<StsCredentials, AwsumeError>;
+    /// Returns the ID of the account the credentials belong to.
+    async fn get_caller_identity(&self, req: GetCallerIdentityReq) -> Result<String, AwsumeError>;
 }
 
 pub struct AwsSdkSts {
@@ -151,6 +159,19 @@ impl StsClient for AwsSdkSts {
             .credentials()
             .ok_or_else(|| AwsumeError::Sts("GetSessionToken returned no credentials".into()))?;
         Ok(convert_credentials(creds, req.region))
+    }
+
+    async fn get_caller_identity(&self, req: GetCallerIdentityReq) -> Result<String, AwsumeError> {
+        let client = self.build_client(&req.source, Some(&req.region)).await;
+        let response = client
+            .get_caller_identity()
+            .send()
+            .await
+            .map_err(|e| AwsumeError::Sts(format_sdk_error(&e)))?;
+        response
+            .account()
+            .map(str::to_string)
+            .ok_or_else(|| AwsumeError::Sts("GetCallerIdentity returned no account".into()))
     }
 }
 

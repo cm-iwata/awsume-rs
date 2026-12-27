@@ -284,6 +284,7 @@ async fn resolve_credential_process(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::aws::GetCallerIdentityReq;
     use crate::config::parse_ini_str;
     use async_trait::async_trait;
     use std::sync::Mutex;
@@ -315,6 +316,13 @@ mod tests {
             _req: GetSessionTokenReq,
         ) -> Result<StsCredentials, AwsumeError> {
             unreachable!("no MFA profiles in these tests")
+        }
+
+        async fn get_caller_identity(
+            &self,
+            _req: GetCallerIdentityReq,
+        ) -> Result<String, AwsumeError> {
+            unreachable!("resolving never looks up the caller identity")
         }
     }
 
