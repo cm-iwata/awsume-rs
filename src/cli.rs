@@ -10,6 +10,10 @@ pub struct AwsumeArgs {
     /// Target profile name
     pub profile: Option<String>,
 
+    /// Show the commands to set the credentials (or to unset them with --unset)
+    #[arg(short = 's', long = "show-commands")]
+    pub show_commands: bool,
+
     /// Unset AWS environment variables
     #[arg(short = 'u', long = "unset")]
     pub unset: bool,

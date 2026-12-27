@@ -39,6 +39,9 @@ async fn run() -> Result<i32> {
 
     if args.unset {
         output::print_unset();
+        if args.show_commands {
+            output::print_unset_commands();
+        }
         return Ok(0);
     }
 
@@ -52,5 +55,8 @@ async fn run() -> Result<i32> {
 
     let creds = resolve::run(&target, &profiles, &sts, &mfa_prompt, args.read_only).await?;
     output::print_awsume(&creds);
+    if args.show_commands {
+        output::print_export_commands(&creds);
+    }
     Ok(0)
 }

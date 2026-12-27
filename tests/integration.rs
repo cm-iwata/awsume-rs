@@ -119,3 +119,38 @@ fn read_only_rejects_profile_without_role() {
         .stdout(predicate::str::is_empty())
         .stderr(predicate::str::contains("--read-only requires"));
 }
+
+#[test]
+fn show_commands_emits_exports_after_marker_line() {
+    let credentials = write_file(
+        "[default]\naws_access_key_id = AKIASTATIC\naws_secret_access_key = SECRETKEY\n",
+    );
+    let config = write_file("[profile default]\nregion = ap-northeast-1\n");
+
+    for flag in ["-s", "--show-commands"] {
+        awsume_cmd()
+            .env("AWS_SHARED_CREDENTIALS_FILE", credentials.path())
+            .env("AWS_CONFIG_FILE", config.path())
+            .args(["default", flag])
+            .assert()
+            .success()
+            .stdout(predicate::eq(
+                "Awsume AKIASTATIC SECRETKEY None ap-northeast-1 default None None\n\
+                 export AWS_ACCESS_KEY_ID=AKIASTATIC\n\
+                 export AWS_SECRET_ACCESS_KEY=SECRETKEY\n\
+                 export AWS_REGION=ap-northeast-1\n\
+                 export AWS_DEFAULT_REGION=ap-northeast-1\n\
+                 export AWSUME_PROFILE=default\n",
+            ));
+    }
+}
+
+#[test]
+fn unset_with_show_commands_emits_unset_commands() {
+    awsume_cmd()
+        .arg("-us")
+        .assert()
+        .success()
+        .stdout(predicate::str::starts_with("Unset []\nunset AWS_ACCESS_KEY_ID\n"))
+        .stdout(predicate::str::ends_with("unset AWSUME_COMMAND\n"));
+}

@@ -60,6 +60,11 @@ else
   echo "$AWSUME_OUTPUT" >&2
 fi
 
+# --show-commands: everything after the marker line is meant for the user.
+if [ "$AWSUME_FLAG" = "Unset" ] || [ "$AWSUME_FLAG" = "Awsume" ]; then
+  [[ "$AWSUME_OUTPUT" == *$'\n'* ]] && printf '%s\n' "${AWSUME_OUTPUT#*$'\n'}"
+fi
+
 unset AWSUME_OUTPUT AWSUME_FLAG AWSUME_1 AWSUME_2 AWSUME_3 AWSUME_4 AWSUME_5 AWSUME_6 AWSUME_7
 
 return $AWSUME_STATUS
