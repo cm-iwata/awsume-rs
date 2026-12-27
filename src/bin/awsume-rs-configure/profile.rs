@@ -41,7 +41,7 @@ fn is_manual_setting(line: &str) -> bool {
     let line = line.trim_start();
     line.starts_with("alias awsume-rs=")
         || ((line.starts_with("source ") || line.starts_with(". "))
-            && line.contains("awsume.bash"))
+            && (line.contains("awsume.bash") || line.contains("awsume.zsh")))
 }
 
 /// Byte range of the managed block, including its final newline.
@@ -106,11 +106,15 @@ mod tests {
     #[test]
     fn finds_manual_settings_outside_block() {
         let content = format!(
-            "#source /x/awsume.bash\n  . /x/awsume.bash\n{OLD}alias awsume-rs=\"source x\"\nalias awsume=y\n"
+            "#source /x/awsume.bash\n  . /x/awsume.bash\n{OLD}alias awsume-rs=\"source x\"\nalias awsume=y\nsource /x/awsume.zsh\n"
         );
         assert_eq!(
             manual_settings(&content).unwrap(),
-            [(2, "  . /x/awsume.bash"), (6, "alias awsume-rs=\"source x\"")]
+            [
+                (2, "  . /x/awsume.bash"),
+                (6, "alias awsume-rs=\"source x\""),
+                (8, "source /x/awsume.zsh"),
+            ]
         );
     }
 }

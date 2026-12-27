@@ -8,6 +8,7 @@ use predicates::prelude::*;
 use tempfile::TempDir;
 
 const SCRIPT: &str = include_str!("../shell_scripts/awsume.bash");
+const ZSH_SCRIPT: &str = include_str!("../shell_scripts/awsume.zsh");
 
 struct Env {
     root: TempDir,
@@ -40,17 +41,21 @@ impl Env {
     }
 
     fn configure_with(&self, stdin: &str) -> Assert {
+        self.command().write_stdin(stdin).assert()
+    }
+
+    fn command(&self) -> Command {
         let path = format!(
             "{}:{}",
             self.path("fake").display(),
             std::env::var("PATH").expect("PATH")
         );
-        Command::cargo_bin("awsume-rs-configure")
-            .expect("binary built")
+        let mut command = Command::cargo_bin("awsume-rs-configure").expect("binary built");
+        command
             .env("HOME", self.path("home"))
             .env("PATH", path)
-            .write_stdin(stdin)
-            .assert()
+            .env_remove("ZDOTDIR");
+        command
     }
 
     /// Makes the script directory read-only and puts a fake `sudo` in PATH
@@ -99,6 +104,41 @@ fn installs_script_and_updates_profile() {
 }
 
 #[test]
+fn sets_up_zsh() {
+    let env = Env::new();
+    env.configure_with(&format!("zsh\n{}\ny\n", env.path("bin").display()))
+        .success()
+        .stdout(predicate::str::contains("source ~/.zshrc"));
+
+    let script = env.path("bin/awsume.zsh");
+    assert_eq!(read(&script), ZSH_SCRIPT);
+    let script = script.display();
+    assert_eq!(
+        read(&env.path("home/.zshrc")),
+        format!(
+            "# >>> awsume-rs >>>\nsource {script}\n\
+             alias awsume-rs='source {script}'\n# <<< awsume-rs <<<\n"
+        )
+    );
+    assert!(!env.profile().exists());
+}
+
+#[test]
+fn zsh_profile_follows_zdotdir() {
+    let env = Env::new();
+    let zdotdir = env.path("home/zsh");
+    fs::create_dir(&zdotdir).unwrap();
+    env.command()
+        .env("ZDOTDIR", &zdotdir)
+        .write_stdin(format!("zsh\n{}\ny\n", env.path("bin").display()))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("source ~/zsh/.zshrc"));
+    assert!(zdotdir.join(".zshrc").exists());
+    assert!(!env.path("home/.zshrc").exists());
+}
+
+#[test]
 fn changes_nothing_without_consent() {
     let env = Env::new();
     env.configure("n\n").success();
@@ -124,9 +164,9 @@ fn second_run_has_nothing_to_change() {
 #[test]
 fn asks_again_for_unsupported_shell() {
     let env = Env::new();
-    env.configure_with(&format!("zsh\nbash\n{}\ny\n", env.path("bin").display()))
+    env.configure_with(&format!("fish\nbash\n{}\ny\n", env.path("bin").display()))
         .success()
-        .stdout(predicate::str::contains("'zsh' is not supported"));
+        .stdout(predicate::str::contains("'fish' is not supported"));
     assert!(env.script().exists());
 }
 

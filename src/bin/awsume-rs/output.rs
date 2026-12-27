@@ -3,7 +3,7 @@ use crate::resolve::ResolvedCredentials;
 const NONE_LITERAL: &str = "None";
 
 /// Every variable managed by the shell wrapper; keep in sync with
-/// `shell_scripts/awsume.bash`.
+/// `shell_scripts/awsume.bash` and `shell_scripts/awsume.zsh`.
 const MANAGED_VARS: [&str; 10] = [
     "AWS_ACCESS_KEY_ID",
     "AWS_SECRET_ACCESS_KEY",

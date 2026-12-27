@@ -10,14 +10,16 @@ use crate::profile::{BLOCK_BEGIN, BLOCK_END};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shell {
     Bash,
+    Zsh,
 }
 
 impl Shell {
-    pub const ALL: [Shell; 1] = [Shell::Bash];
+    pub const ALL: [Shell; 2] = [Shell::Bash, Shell::Zsh];
 
     pub fn name(self) -> &'static str {
         match self {
             Shell::Bash => "bash",
+            Shell::Zsh => "zsh",
         }
     }
 
@@ -28,18 +30,26 @@ impl Shell {
     pub fn script_name(self) -> &'static str {
         match self {
             Shell::Bash => "awsume.bash",
+            Shell::Zsh => "awsume.zsh",
         }
     }
 
     pub fn script(self) -> &'static str {
         match self {
             Shell::Bash => include_str!("../../../shell_scripts/awsume.bash"),
+            Shell::Zsh => include_str!("../../../shell_scripts/awsume.zsh"),
         }
     }
 
     pub fn profile_path(self, home: &Path) -> PathBuf {
         match self {
             Shell::Bash => home.join(".bash_profile"),
+            // Not ~/.zshenv: it is read before `compinit` can run, and by
+            // non-interactive shells too.
+            Shell::Zsh => std::env::var_os("ZDOTDIR")
+                .filter(|dir| !dir.is_empty())
+                .map_or_else(|| home.to_path_buf(), PathBuf::from)
+                .join(".zshrc"),
         }
     }
 
@@ -53,6 +63,7 @@ impl Shell {
                 .find(|name| home.join(name).is_file())
                 .map(|name| format!("source ~/{name}\n"))
                 .unwrap_or_default(),
+            Shell::Zsh => String::new(),
         }
     }
 
@@ -62,7 +73,7 @@ impl Shell {
             .to_str()
             .with_context(|| format!("{} is not valid UTF-8", script_path.display()))?;
         match self {
-            Shell::Bash => {
+            Shell::Bash | Shell::Zsh => {
                 let source = format!("source {}", shell_words::quote(path));
                 let alias = shell_words::quote(&source);
                 Ok(format!(
