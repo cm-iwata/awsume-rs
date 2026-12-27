@@ -47,7 +47,19 @@ pub struct AwsumeArgs {
     #[arg(long = "read-only")]
     pub read_only: bool,
 
+    /// MFA token code (6 digits) to use instead of prompting for it
+    #[arg(long = "mfa-token", value_name = "mfa_token", value_parser = parse_mfa_token)]
+    pub mfa_token: Option<String>,
+
     /// Internal: emit profile names for shell completion
     #[arg(long = "complete", hide = true)]
     pub complete: bool,
+}
+
+fn parse_mfa_token(value: &str) -> Result<String, String> {
+    if value.len() == 6 && value.bytes().all(|b| b.is_ascii_digit()) {
+        Ok(value.to_string())
+    } else {
+        Err("must be 6 digits".into())
+    }
 }

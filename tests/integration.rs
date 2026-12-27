@@ -187,3 +187,15 @@ fn list_profiles_rejects_unknown_mode() {
         .failure()
         .stdout(predicate::str::is_empty());
 }
+
+#[test]
+fn malformed_mfa_token_is_rejected() {
+    for token in ["", "12345", "1234567", "12345a"] {
+        awsume_cmd()
+            .args(["default", "--mfa-token", token])
+            .assert()
+            .failure()
+            .stdout(predicate::str::is_empty())
+            .stderr(predicate::str::contains("--mfa-token"));
+    }
+}

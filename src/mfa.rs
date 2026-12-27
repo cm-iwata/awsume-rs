@@ -32,3 +32,12 @@ impl MfaPrompt for TtyPrompt {
         Ok(token)
     }
 }
+
+/// Answers with the token given on the command line (`--mfa-token`).
+pub struct FixedToken(pub String);
+
+impl MfaPrompt for FixedToken {
+    fn prompt(&self, _mfa_serial: &str) -> Result<String, AwsumeError> {
+        Ok(self.0.clone())
+    }
+}

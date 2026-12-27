@@ -16,7 +16,7 @@ use clap::Parser;
 
 use crate::aws::{AwsSdkSts, StsClient};
 use crate::cli::{AwsumeArgs, ListMode};
-use crate::mfa::TtyPrompt;
+use crate::mfa::{FixedToken, MfaPrompt, TtyPrompt};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
@@ -59,9 +59,12 @@ async fn run() -> Result<i32> {
     let target = args.profile.as_deref().unwrap_or("default").to_string();
     let profiles = config::load_all()?;
     let sts = build_sts(args.proxy.as_deref())?;
-    let mfa_prompt = TtyPrompt;
+    let mfa_prompt: Box<dyn MfaPrompt> = match args.mfa_token {
+        Some(token) => Box::new(FixedToken(token)),
+        None => Box::new(TtyPrompt),
+    };
 
-    let creds = resolve::run(&target, &profiles, &sts, &mfa_prompt, args.read_only).await?;
+    let creds = resolve::run(&target, &profiles, &sts, mfa_prompt.as_ref(), args.read_only).await?;
     output::print_awsume(&creds);
     if args.show_commands {
         output::print_export_commands(&creds);
