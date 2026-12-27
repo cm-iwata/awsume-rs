@@ -5,6 +5,7 @@ use aws_credential_types::provider::SharedCredentialsProvider;
 use aws_sdk_sts::config::Region;
 use aws_sdk_sts::types::PolicyDescriptorType;
 use aws_smithy_runtime_api::client::http::SharedHttpClient;
+use aws_smithy_types::error::display::DisplayErrorContext;
 use chrono::{DateTime, Utc};
 
 use crate::error::AwsumeError;
@@ -175,6 +176,61 @@ fn pad_session_name(name: &str) -> String {
     }
 }
 
-fn format_sdk_error<E: std::fmt::Display>(e: &E) -> String {
-    e.to_string()
+/// `SdkError`'s own `Display` is only a category such as "service error"; the
+/// useful details (error code, message, request id) are in its source chain.
+fn format_sdk_error<E: std::error::Error>(e: &E) -> String {
+    DisplayErrorContext(e).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aws_smithy_http_client::test_util::{ReplayEvent, StaticReplayClient};
+    use aws_smithy_types::body::SdkBody;
+
+    /// STS client whose HTTP layer is replaced by a canned response; no network
+    /// or AWS config files are involved.
+    fn mock_client(status: u16, body: &'static str) -> aws_sdk_sts::Client {
+        let http_client = StaticReplayClient::new(vec![ReplayEvent::new(
+            http::Request::builder().body(SdkBody::empty()).unwrap(),
+            http::Response::builder()
+                .status(status)
+                .body(SdkBody::from(body))
+                .unwrap(),
+        )]);
+        let config = aws_sdk_sts::Config::builder()
+            .behavior_version(BehaviorVersion::latest())
+            .region(Region::new("us-east-1"))
+            .credentials_provider(Credentials::new("AK", "SK", None, None, "test"))
+            .http_client(http_client)
+            .build();
+        aws_sdk_sts::Client::from_conf(config)
+    }
+
+    #[tokio::test]
+    async fn sdk_error_includes_service_error_details() {
+        let client = mock_client(
+            403,
+            "<ErrorResponse><Error><Type>Sender</Type><Code>AccessDenied</Code>\
+             <Message>not authorized to perform: sts:AssumeRole</Message></Error>\
+             <RequestId>req-123</RequestId></ErrorResponse>",
+        );
+
+        let err = client
+            .assume_role()
+            .role_arn("arn:aws:iam::123456789012:role/Admin")
+            .role_session_name("test")
+            .send()
+            .await
+            .unwrap_err();
+        let message = format_sdk_error(&err);
+
+        for expected in [
+            "AccessDenied",
+            "not authorized to perform: sts:AssumeRole",
+            "req-123",
+        ] {
+            assert!(message.contains(expected), "{expected:?} not in {message}");
+        }
+    }
 }
