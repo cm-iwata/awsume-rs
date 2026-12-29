@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: write # Upload release assets
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+          - target: aarch64-apple-darwin
+            runner: macos-26
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the musl target
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          rustup target add "$TARGET"
+
+      - name: Check that the tag matches the version in Cargo.toml
+        run: |
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG does not match Cargo.toml version $version (expected v$version)"
+            exit 1
+          fi
+
+      - name: Build
+        run: cargo build --release --locked --bins --target "$TARGET"
+
+      - name: Package
+        run: |
+          archive="awsume-rs-$TAG-$TARGET.tar.gz"
+          mkdir dist
+          cp "target/$TARGET/release/awsume-rs" "target/$TARGET/release/awsume-rs-configure" README.md LICENSE dist/
+          strip dist/awsume-rs dist/awsume-rs-configure
+          dist/awsume-rs --version
+          tar -C dist -czf "$archive" awsume-rs awsume-rs-configure README.md LICENSE
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" "$ARCHIVE" --clobber
