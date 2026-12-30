@@ -54,6 +54,12 @@ pub struct AwsumeArgs {
     /// Internal: emit profile names for shell completion
     #[arg(long = "complete", hide = true)]
     pub complete: bool,
+
+    /// Session name for the assumed role (RoleSessionName). In a role chain, only
+    /// the final role uses it. Defaults to role_session_name in the profile, or
+    /// the profile name.
+    #[arg(long = "session-name", value_name = "session_name")]
+    pub session_name: Option<String>,
 }
 
 fn parse_mfa_token(value: &str) -> Result<String, String> {

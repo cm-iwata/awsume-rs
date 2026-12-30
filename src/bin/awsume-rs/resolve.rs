@@ -40,6 +40,7 @@ pub async fn run(
     sts: &dyn StsClient,
     mfa: &dyn MfaPrompt,
     read_only: bool,
+    session_name: Option<String>,
 ) -> Result<ResolvedCredentials, AwsumeError> {
     let chain = profile::get_role_chain(profiles, target)?;
     // Without an AssumeRole call there is nothing to attach the policy to; fail
@@ -78,6 +79,9 @@ pub async fn run(
                     policy_arns,
                     sts,
                     mfa,
+                    // Intermediate roles keep their configured name, which their
+                    // trust policies may require via sts:RoleSessionName.
+                    session_name.clone().filter(|_| name == target),
                 )
                 .await?
             }
@@ -177,6 +181,7 @@ async fn resolve_assume_role(
     policy_arns: Vec<String>,
     sts: &dyn StsClient,
     mfa: &dyn MfaPrompt,
+    session_name: Option<String>,
 ) -> Result<ResolvedCredentials, AwsumeError> {
     let role_arn = profile
         .get("role_arn")
@@ -210,7 +215,7 @@ async fn resolve_assume_role(
     let req = AssumeRoleReq {
         source,
         role_arn,
-        session_name: profile::get_session_name(profile, name),
+        session_name: session_name.unwrap_or_else(|| profile::get_session_name(profile, name)),
         external_id: profile::get_external_id(profile),
         duration_seconds: profile::get_duration_seconds(profile),
         mfa_serial,
@@ -291,17 +296,14 @@ mod tests {
 
     #[derive(Default)]
     struct FakeSts {
-        /// (role_arn, policy_arns) of each AssumeRole call, in order.
-        calls: Mutex<Vec<(String, Vec<String>)>>,
+        /// Each AssumeRole request, in call order.
+        calls: Mutex<Vec<AssumeRoleReq>>,
     }
 
     #[async_trait]
     impl StsClient for FakeSts {
         async fn assume_role(&self, req: AssumeRoleReq) -> Result<StsCredentials, AwsumeError> {
-            self.calls
-                .lock()
-                .unwrap()
-                .push((req.role_arn, req.policy_arns));
+            self.calls.lock().unwrap().push(req.clone());
             Ok(StsCredentials {
                 access_key_id: "AK".into(),
                 secret_access_key: "SK".into(),
@@ -347,11 +349,16 @@ mod tests {
     #[tokio::test]
     async fn read_only_restricts_only_the_final_role() {
         let sts = FakeSts::default();
-        run("top", &chain_profiles(), &sts, &NoMfa, true)
+        run("top", &chain_profiles(), &sts, &NoMfa, true, None)
             .await
             .unwrap();
+        let calls = sts.calls.lock().unwrap();
+        let got: Vec<_> = calls
+            .iter()
+            .map(|r| (r.role_arn.clone(), r.policy_arns.clone()))
+            .collect();
         assert_eq!(
-            *sts.calls.lock().unwrap(),
+            got,
             vec![
                 ("arn:mid".to_string(), vec![]),
                 (
@@ -365,9 +372,52 @@ mod tests {
     #[tokio::test]
     async fn no_policy_without_read_only() {
         let sts = FakeSts::default();
-        run("top", &chain_profiles(), &sts, &NoMfa, false)
+        run("top", &chain_profiles(), &sts, &NoMfa, false, None)
             .await
             .unwrap();
-        assert!(sts.calls.lock().unwrap().iter().all(|(_, p)| p.is_empty()));
+        let calls = sts.calls.lock().unwrap();
+        assert!(calls.iter().all(|r| r.policy_arns.is_empty()));
+    }
+
+    #[tokio::test]
+    async fn session_name_is_passed_to_assume_role() {
+        let sts = FakeSts::default();
+        let profile = parse_ini_str(
+            "[base]\naws_access_key_id = AK\naws_secret_access_key = SK\n\
+            [some-profile]\nrole_arn = arn:some\nsource_profile = base\n",
+            false,
+        );
+
+        run(
+            "some-profile",
+            profile.as_ref().unwrap(),
+            &sts,
+            &NoMfa,
+            false,
+            Some("some-session-name".to_string()),
+        )
+        .await
+        .unwrap();
+        let calls = sts.calls.lock().unwrap();
+        let names: Vec<_> = calls.iter().map(|r| r.session_name.as_str()).collect();
+        assert_eq!(names, ["some-session-name"]);
+    }
+
+    #[tokio::test]
+    async fn session_name_applies_only_to_the_final_role() {
+        let sts = FakeSts::default();
+        run(
+            "top",
+            &chain_profiles(),
+            &sts,
+            &NoMfa,
+            false,
+            Some("some-session-name".to_string()),
+        )
+        .await
+        .unwrap();
+        let calls = sts.calls.lock().unwrap();
+        let names: Vec<_> = calls.iter().map(|r| r.session_name.as_str()).collect();
+        assert_eq!(names, ["mid", "some-session-name"]);
     }
 }
