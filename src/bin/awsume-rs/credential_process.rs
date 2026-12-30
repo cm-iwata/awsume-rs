@@ -29,7 +29,9 @@ pub fn run(command_line: &str, profile_name: &str) -> Result<CredentialProcessOu
         .args(&parts[1..])
         .env("AWS_PROFILE", profile_name)
         .output()
-        .map_err(|e| AwsumeError::CredentialProcess(format!("failed to spawn '{}': {}", target.display(), e)))?;
+        .map_err(|e| {
+            AwsumeError::CredentialProcess(format!("failed to spawn '{}': {}", target.display(), e))
+        })?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();

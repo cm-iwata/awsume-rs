@@ -120,9 +120,11 @@ fn parent_process_name() -> Option<String> {
 /// (login shell). Returns `None` for anything that is not a known shell.
 fn shell_name(command: &str) -> Option<String> {
     let name = command.trim().rsplit('/').next()?.trim_start_matches('-');
-    ["bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "csh", "pwsh", "nu"]
-        .contains(&name)
-        .then(|| name.to_string())
+    [
+        "bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "csh", "pwsh", "nu",
+    ]
+    .contains(&name)
+    .then(|| name.to_string())
 }
 
 #[cfg(test)]
@@ -140,7 +142,9 @@ mod tests {
     #[test]
     fn block_for_plain_path() {
         assert_eq!(
-            Shell::Bash.profile_block(Path::new("/usr/local/bin/awsume.bash")).unwrap(),
+            Shell::Bash
+                .profile_block(Path::new("/usr/local/bin/awsume.bash"))
+                .unwrap(),
             "# >>> awsume-rs >>>\n\
              source /usr/local/bin/awsume.bash\n\
              alias awsume-rs='source /usr/local/bin/awsume.bash'\n\

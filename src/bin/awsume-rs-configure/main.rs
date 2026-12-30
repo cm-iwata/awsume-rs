@@ -169,7 +169,10 @@ impl ProfileUpdate {
             }
             print!("{}", style.content(&self.block));
         } else {
-            println!("\n{}", style.header(&format!("--- {path} (up to date) ---")));
+            println!(
+                "\n{}",
+                style.header(&format!("--- {path} (up to date) ---"))
+            );
         }
 
         let manual = profile::manual_settings(current)?;
@@ -191,7 +194,11 @@ fn print_script_changes(script: &ScriptInstall, style: Style) {
         FileState::Outdated => "overwrite",
         FileState::UpToDate => "up to date",
     };
-    let sudo = if script.needs_sudo { ", installed with sudo" } else { "" };
+    let sudo = if script.needs_sudo {
+        ", installed with sudo"
+    } else {
+        ""
+    };
     let header = format!("--- {} ({state}{sudo}) ---", script.path.display());
     println!("\n{}", style.header(&header));
     if script.state != FileState::UpToDate {

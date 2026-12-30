@@ -62,7 +62,12 @@ mod tests {
 
     #[test]
     fn confirm_requires_explicit_yes() {
-        for (input, expected) in [("y\n", true), ("YES\n", true), ("\n", false), ("n\n", false)] {
+        for (input, expected) in [
+            ("y\n", true),
+            ("YES\n", true),
+            ("\n", false),
+            ("n\n", false),
+        ] {
             let mut prompt = Prompt::new(input.as_bytes(), Vec::new());
             assert_eq!(prompt.confirm("Q").unwrap(), expected, "input: {input:?}");
         }

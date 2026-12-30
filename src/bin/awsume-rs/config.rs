@@ -122,7 +122,11 @@ mod tests {
 
     #[test]
     fn credentials_override_config_on_merge() {
-        let cfg = parse_ini_str("[profile foo]\nregion = us-west-2\naws_access_key_id = OLD\n", true).unwrap();
+        let cfg = parse_ini_str(
+            "[profile foo]\nregion = us-west-2\naws_access_key_id = OLD\n",
+            true,
+        )
+        .unwrap();
         let creds = parse_ini_str("[foo]\naws_access_key_id = NEW\n", false).unwrap();
         let merged = merge(creds, cfg);
         assert_eq!(merged["foo"].get("aws_access_key_id"), Some("NEW"));

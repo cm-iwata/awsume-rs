@@ -36,8 +36,10 @@ fn unset_outputs_unset_marker() {
 
 #[test]
 fn complete_lists_profile_names() {
-    let credentials = write_file("[default]\naws_access_key_id = AKIA\naws_secret_access_key = SK\n");
-    let config = write_file("[profile foo]\nregion = us-west-2\n[profile bar]\nregion = us-east-1\n");
+    let credentials =
+        write_file("[default]\naws_access_key_id = AKIA\naws_secret_access_key = SK\n");
+    let config =
+        write_file("[profile foo]\nregion = us-west-2\n[profile bar]\nregion = us-east-1\n");
 
     awsume_cmd()
         .env("AWS_SHARED_CREDENTIALS_FILE", credentials.path())
@@ -151,7 +153,9 @@ fn unset_with_show_commands_emits_unset_commands() {
         .arg("-us")
         .assert()
         .success()
-        .stdout(predicate::str::starts_with("Unset []\nunset AWS_ACCESS_KEY_ID\n"))
+        .stdout(predicate::str::starts_with(
+            "Unset []\nunset AWS_ACCESS_KEY_ID\n",
+        ))
         .stdout(predicate::str::ends_with("unset AWSUME_COMMAND\n"));
 }
 

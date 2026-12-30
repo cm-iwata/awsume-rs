@@ -196,9 +196,33 @@ mod tests {
         assert_eq!(
             rows,
             [
-                ["role", "Role", "user", "Yes", "cn-north-1", "aws-cn", "111111111111"],
-                ["saml", "Role", "saml-provider/idp", "No", "None", "aws", "222222222222"],
-                ["sso", "User", "None", "No", "eu-west-1", "?", "333333333333"],
+                [
+                    "role",
+                    "Role",
+                    "user",
+                    "Yes",
+                    "cn-north-1",
+                    "aws-cn",
+                    "111111111111"
+                ],
+                [
+                    "saml",
+                    "Role",
+                    "saml-provider/idp",
+                    "No",
+                    "None",
+                    "aws",
+                    "222222222222"
+                ],
+                [
+                    "sso",
+                    "User",
+                    "None",
+                    "No",
+                    "eu-west-1",
+                    "?",
+                    "333333333333"
+                ],
                 ["user", "User", "None", "No", "None", "?", "Unavailable"],
             ]
         );
