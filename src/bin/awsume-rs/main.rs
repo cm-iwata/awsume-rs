@@ -70,6 +70,7 @@ async fn run() -> Result<i32> {
         &sts,
         mfa_prompt.as_ref(),
         args.read_only,
+        args.session_name,
     )
     .await?;
     output::print_awsume(&creds);
