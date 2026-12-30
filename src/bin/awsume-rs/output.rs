@@ -41,7 +41,10 @@ pub fn format_export_commands(creds: &ResolvedCredentials) -> String {
     let aws_profile = creds.aws_profile.as_deref();
     [
         ("AWS_ACCESS_KEY_ID", Some(creds.access_key_id.as_str())),
-        ("AWS_SECRET_ACCESS_KEY", Some(creds.secret_access_key.as_str())),
+        (
+            "AWS_SECRET_ACCESS_KEY",
+            Some(creds.secret_access_key.as_str()),
+        ),
         ("AWS_SESSION_TOKEN", creds.session_token.as_deref()),
         ("AWS_REGION", region),
         ("AWS_DEFAULT_REGION", region),
@@ -58,7 +61,9 @@ pub fn format_export_commands(creds: &ResolvedCredentials) -> String {
 }
 
 pub fn format_unset_commands() -> String {
-    MANAGED_VARS.map(|name| format!("unset {}", name)).join("\n")
+    MANAGED_VARS
+        .map(|name| format!("unset {}", name))
+        .join("\n")
 }
 
 fn format_expiration(creds: &ResolvedCredentials) -> Option<String> {
@@ -100,7 +105,11 @@ mod tests {
     use super::*;
     use chrono::TimeZone;
 
-    fn sample(session: Option<&str>, region: Option<&str>, expiration: bool) -> ResolvedCredentials {
+    fn sample(
+        session: Option<&str>,
+        region: Option<&str>,
+        expiration: bool,
+    ) -> ResolvedCredentials {
         ResolvedCredentials {
             access_key_id: "AKIA".to_string(),
             secret_access_key: "SK".to_string(),

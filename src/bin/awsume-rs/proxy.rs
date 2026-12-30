@@ -89,9 +89,8 @@ pub fn parse(url: &str) -> Result<ProxySetting, AwsumeError> {
 
     match scheme.as_str() {
         "socks" | "socks5" | "socks5h" => {
-            let parsed: http::uri::Authority = hostport
-                .parse()
-                .map_err(|_| err("invalid proxy host"))?;
+            let parsed: http::uri::Authority =
+                hostport.parse().map_err(|_| err("invalid proxy host"))?;
             let port = parsed.port_u16().unwrap_or(DEFAULT_SOCKS_PORT);
             let uri = http::Uri::builder()
                 .scheme("http")
@@ -146,20 +145,22 @@ pub fn http_client(setting: &ProxySetting) -> Result<SharedHttpClient, AwsumeErr
             }
             // Mirrors smithy's own `Builder::build_https`, adding the proxy config
             // (which is only exposed on `ConnectorBuilder`).
-            Ok(aws_smithy_http_client::Builder::new().build_with_connector_fn(
-                move |settings, components| {
-                    let mut builder = Connector::builder()
-                        .proxy_config(config.clone())
-                        .tls_provider(tls::Provider::Rustls(
-                            tls::rustls_provider::CryptoMode::AwsLc,
-                        ));
-                    builder.set_connector_settings(settings.cloned());
-                    if let Some(c) = components {
-                        builder.set_sleep_impl(c.sleep_impl());
-                    }
-                    builder.build()
-                },
-            ))
+            Ok(
+                aws_smithy_http_client::Builder::new().build_with_connector_fn(
+                    move |settings, components| {
+                        let mut builder = Connector::builder()
+                            .proxy_config(config.clone())
+                            .tls_provider(tls::Provider::Rustls(
+                                tls::rustls_provider::CryptoMode::AwsLc,
+                            ));
+                        builder.set_connector_settings(settings.cloned());
+                        if let Some(c) = components {
+                            builder.set_sleep_impl(c.sleep_impl());
+                        }
+                        builder.build()
+                    },
+                ),
+            )
         }
         ProxySetting::Socks {
             uri,

@@ -64,7 +64,14 @@ async fn run() -> Result<i32> {
         None => Box::new(TtyPrompt),
     };
 
-    let creds = resolve::run(&target, &profiles, &sts, mfa_prompt.as_ref(), args.read_only).await?;
+    let creds = resolve::run(
+        &target,
+        &profiles,
+        &sts,
+        mfa_prompt.as_ref(),
+        args.read_only,
+    )
+    .await?;
     output::print_awsume(&creds);
     if args.show_commands {
         output::print_export_commands(&creds);

@@ -196,8 +196,8 @@ async fn resolve_assume_role(
             reason: "AssumeRole profile requires source credentials".into(),
         })?;
 
-    let needs_mfa = profile.contains_key("mfa_serial")
-        && previous.map_or(true, |c| c.session_token.is_none());
+    let needs_mfa =
+        profile.contains_key("mfa_serial") && previous.map_or(true, |c| c.session_token.is_none());
     let (mfa_serial, mfa_token) = if needs_mfa {
         let serial = profile.get("mfa_serial").unwrap().to_string();
         let token = mfa.prompt(&serial)?;

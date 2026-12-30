@@ -69,7 +69,10 @@ impl Env {
         let log = self.path("sudo.log");
         fs::write(
             &sudo,
-            format!("#!/bin/sh\necho \"$@\" >> '{}'\nexit {status}\n", log.display()),
+            format!(
+                "#!/bin/sh\necho \"$@\" >> '{}'\nexit {status}\n",
+                log.display()
+            ),
         )
         .expect("write sudo");
         set_mode(&sudo, 0o755);
@@ -250,7 +253,10 @@ fn uses_sudo_for_read_only_directory() {
     env.configure("y\n").success();
     let log = read(&env.path("sudo.log"));
     assert!(log.starts_with("install -m 0644 "), "{log}");
-    assert!(log.ends_with(&format!(" {}\n", env.script().display())), "{log}");
+    assert!(
+        log.ends_with(&format!(" {}\n", env.script().display())),
+        "{log}"
+    );
     assert_eq!(log.lines().count(), 1);
     assert!(env.profile().exists());
 }

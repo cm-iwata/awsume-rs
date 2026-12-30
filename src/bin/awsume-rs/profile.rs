@@ -23,10 +23,7 @@ pub fn classify(profile: &RawProfile) -> ProfileKind {
     }
 }
 
-pub fn get_role_chain(
-    profiles: &ProfileMap,
-    target: &str,
-) -> Result<Vec<String>, AwsumeError> {
+pub fn get_role_chain(profiles: &ProfileMap, target: &str) -> Result<Vec<String>, AwsumeError> {
     let mut chain: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     let mut current = target.to_string();
@@ -160,7 +157,10 @@ mod tests {
             make_profile(&[("role_arn", "arn:top"), ("source_profile", "mid")]),
         );
         let chain = get_role_chain(&profiles, "top").unwrap();
-        assert_eq!(chain, vec!["base".to_string(), "mid".to_string(), "top".to_string()]);
+        assert_eq!(
+            chain,
+            vec!["base".to_string(), "mid".to_string(), "top".to_string()]
+        );
     }
 
     #[test]

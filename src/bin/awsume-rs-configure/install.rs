@@ -86,7 +86,8 @@ impl ScriptInstall {
         // Same directory as the destination, so that the rename is atomic.
         let mut file = NamedTempFile::new_in(&self.dir)?;
         file.write_all(self.content.as_bytes())?;
-        file.as_file().set_permissions(Permissions::from_mode(0o644))?;
+        file.as_file()
+            .set_permissions(Permissions::from_mode(0o644))?;
         file.persist(&self.path)?;
         Ok(())
     }
