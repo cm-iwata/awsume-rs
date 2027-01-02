@@ -104,6 +104,7 @@ alias awsume-rs='source /path/to/awsume.zsh'
 | `awsume-rs <profile>` | Switch to a profile |
 | `awsume-rs <profile> --read-only` | Assume a role with read-only access |
 | `awsume-rs <profile> --mfa-token 123456` | Pass the MFA token instead of being prompted |
+| `awsume-rs <profile> --role-duration 1800` | Set how long the role session lasts, in seconds |
 | `awsume-rs <profile> --proxy <url>` | Reach STS through a proxy |
 | `awsume-rs <profile> -s` | Switch, and also print the `export` commands |
 | `awsume-rs -l` | List profiles |
@@ -135,6 +136,16 @@ awsume-rs prod --read-only
 ```
 
 This passes the AWS managed `ReadOnlyAccess` policy as a session policy, so the session can only do what **both** the role and that policy allow. The profile must have a `role_arn`.
+
+### Role session duration
+
+```sh
+awsume-rs prod --role-duration 1800
+```
+
+This sets how long the role session lasts, from 900 to 43200 seconds (12 hours), and overrides `duration_seconds` in the profile. If neither is set, the session lasts 1 hour. The profile must have a `role_arn`. In a role chain, the option applies only to the final role.
+
+AWS rejects a duration longer than the role's maximum session duration, or longer than 3600 seconds (1 hour) when one role assumes another.
 
 ### Proxies
 

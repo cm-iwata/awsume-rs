@@ -60,6 +60,11 @@ pub struct AwsumeArgs {
     /// the profile name.
     #[arg(long = "session-name", value_name = "session_name")]
     pub session_name: Option<String>,
+
+    /// Duration for the assumed role session (DurationSeconds).
+    /// Requires a role profile.
+    #[arg(long = "role-duration", value_name="seconds", value_parser = clap::value_parser!(i32).range(900..=43200))]
+    pub role_duration: Option<i32>,
 }
 
 fn parse_mfa_token(value: &str) -> Result<String, String> {
