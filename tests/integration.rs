@@ -203,3 +203,14 @@ fn malformed_mfa_token_is_rejected() {
             .stderr(predicate::str::contains("--mfa-token"));
     }
 }
+
+#[test]
+fn role_duration_out_of_range_is_rejected() {
+    for value in ["899", "43201"] {
+        awsume_cmd()
+            .args(["some-role", "--role-duration", value])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("is not in 900..=43200"));
+    }
+}

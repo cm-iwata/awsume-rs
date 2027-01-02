@@ -41,6 +41,7 @@ pub async fn run(
     mfa: &dyn MfaPrompt,
     read_only: bool,
     session_name: Option<String>,
+    role_duration: Option<i32>,
 ) -> Result<ResolvedCredentials, AwsumeError> {
     let chain = profile::get_role_chain(profiles, target)?;
     // Without an AssumeRole call there is nothing to attach the policy to; fail
@@ -51,6 +52,13 @@ pub async fn run(
             reason: "--read-only requires a profile with role_arn".into(),
         });
     }
+    if role_duration.is_some() && profile::classify(&profiles[target]) != ProfileKind::AssumeRole {
+        return Err(AwsumeError::InvalidProfile {
+            name: target.to_string(),
+            reason: "--role-duration requires a profile with role_arn".into(),
+        });
+    }
+
     let region = profile::get_region(profiles, target);
     let mut current: Option<ResolvedCredentials> = None;
 
@@ -82,6 +90,7 @@ pub async fn run(
                     // Intermediate roles keep their configured name, which their
                     // trust policies may require via sts:RoleSessionName.
                     session_name.clone().filter(|_| name == target),
+                    role_duration.filter(|_| name == target),
                 )
                 .await?
             }
@@ -182,6 +191,7 @@ async fn resolve_assume_role(
     sts: &dyn StsClient,
     mfa: &dyn MfaPrompt,
     session_name: Option<String>,
+    role_duration: Option<i32>,
 ) -> Result<ResolvedCredentials, AwsumeError> {
     let role_arn = profile
         .get("role_arn")
@@ -217,7 +227,7 @@ async fn resolve_assume_role(
         role_arn,
         session_name: session_name.unwrap_or_else(|| profile::get_session_name(profile, name)),
         external_id: profile::get_external_id(profile),
-        duration_seconds: profile::get_duration_seconds(profile),
+        duration_seconds: role_duration.or_else(|| profile::get_duration_seconds(profile)),
         mfa_serial,
         mfa_token,
         policy_arns,
@@ -349,7 +359,7 @@ mod tests {
     #[tokio::test]
     async fn read_only_restricts_only_the_final_role() {
         let sts = FakeSts::default();
-        run("top", &chain_profiles(), &sts, &NoMfa, true, None)
+        run("top", &chain_profiles(), &sts, &NoMfa, true, None, None)
             .await
             .unwrap();
         let calls = sts.calls.lock().unwrap();
@@ -372,7 +382,7 @@ mod tests {
     #[tokio::test]
     async fn no_policy_without_read_only() {
         let sts = FakeSts::default();
-        run("top", &chain_profiles(), &sts, &NoMfa, false, None)
+        run("top", &chain_profiles(), &sts, &NoMfa, false, None, None)
             .await
             .unwrap();
         let calls = sts.calls.lock().unwrap();
@@ -395,6 +405,7 @@ mod tests {
             &NoMfa,
             false,
             Some("some-session-name".to_string()),
+            None,
         )
         .await
         .unwrap();
@@ -413,11 +424,108 @@ mod tests {
             &NoMfa,
             false,
             Some("some-session-name".to_string()),
+            None,
         )
         .await
         .unwrap();
         let calls = sts.calls.lock().unwrap();
         let names: Vec<_> = calls.iter().map(|r| r.session_name.as_str()).collect();
         assert_eq!(names, ["mid", "some-session-name"]);
+    }
+
+    #[tokio::test]
+    async fn role_duration_is_passed_to_assume_role() {
+        let sts = FakeSts::default();
+        let profile = parse_ini_str(
+            "[base]\naws_access_key_id = AK\naws_secret_access_key = SK\n\
+            [some-profile]\nrole_arn = arn:some\nsource_profile = base\n",
+            false,
+        );
+
+        run(
+            "some-profile",
+            profile.as_ref().unwrap(),
+            &sts,
+            &NoMfa,
+            false,
+            Some("some-session-name".to_string()),
+            Some(900),
+        )
+        .await
+        .unwrap();
+        let calls = sts.calls.lock().unwrap();
+        let durations: Vec<_> = calls.iter().map(|r| r.duration_seconds).collect();
+        assert_eq!(durations, [Some(900)]);
+    }
+
+    #[tokio::test]
+    async fn role_duration_applies_only_to_the_final_role() {
+        let sts = FakeSts::default();
+        run(
+            "top",
+            &chain_profiles(),
+            &sts,
+            &NoMfa,
+            false,
+            None,
+            Some(900),
+        )
+        .await
+        .unwrap();
+        let calls = sts.calls.lock().unwrap();
+        let durations: Vec<_> = calls.iter().map(|r| r.duration_seconds).collect();
+        assert_eq!(durations, [None, Some(900)]);
+    }
+
+    #[tokio::test]
+    async fn role_duration_overrides_duration_seconds_in_the_profile() {
+        let profiles = parse_ini_str(
+            "[base]\naws_access_key_id = AK\naws_secret_access_key = SK\n\
+             [some-profile]\nrole_arn = arn:some\nsource_profile = base\n\
+             duration_seconds = 1800\n",
+            false,
+        )
+        .unwrap();
+
+        for (role_duration, expected) in [(Some(900), Some(900)), (None, Some(1800))] {
+            let sts = FakeSts::default();
+            run(
+                "some-profile",
+                &profiles,
+                &sts,
+                &NoMfa,
+                false,
+                None,
+                role_duration,
+            )
+            .await
+            .unwrap();
+            let calls = sts.calls.lock().unwrap();
+            let durations: Vec<_> = calls.iter().map(|r| r.duration_seconds).collect();
+            assert_eq!(durations, [expected]);
+        }
+    }
+
+    #[tokio::test]
+    async fn role_duration_requires_a_role_profile() {
+        let sts = FakeSts::default();
+        let err = run(
+            "base",
+            &chain_profiles(),
+            &sts,
+            &NoMfa,
+            false,
+            None,
+            Some(900),
+        )
+        .await
+        .unwrap_err();
+        match err {
+            AwsumeError::InvalidProfile { name, reason } => {
+                assert_eq!(name, "base");
+                assert!(reason.contains("--role-duration"));
+            }
+            other => panic!("expected InvalidProfile, got {other:?}"),
+        }
     }
 }
